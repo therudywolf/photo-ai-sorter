@@ -1,0 +1,104 @@
+# Virtual environments
+.venv/
+.venv-linux/
+.venv*/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# App data (local user presets and state — never commit personal tag lists)
+*.sqlite3
+context_tags.json
+**/context_tags.json
+local_presets.json
+local_presets.json.migrated
+**/local_presets.json
+category_aliases.json
+**/category_aliases.json
+gui_settings.json
+**/gui_settings.json
+
+# Local persistent data (refs, CLIP weights — next to project / install dir)
+# data/refs/ keeps only its README in git; personal reference photos stay local.
+data/*
+!data/README.txt
+!data/refs/
+data/refs/*
+!data/refs/README.txt
+
+# Runtime cache (SQLite, hashes, WAL — keep on fast disk)
+tmp/*
+!tmp/README.txt
+
+# Stray tool caches (duplicate of data/clip_weights)
+.cache/
+
+# Testing / linting
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Logs / temp
+*.log
+*.tmp
+
+# Secrets / env
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.local.example
+*.pem
+*.key
+id_rsa
+id_ed25519
+secrets.h
+!secrets.h.example
+.secrets/
+credentials.json
+*credentials*.json
+!*credentials*.example.json
+
+# IDE / editors
+.vscode/
+.idea/
+.cursor/
+.claude/
+*.swp
+*~
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Launcher first-run marker (created by "Photo AI Sorter.cmd")
+.desktop_shortcut_done
+
+# Local app/runtime output (under sort destination or app_state)
+_review_runs/
+duplicate_runs/
+
+# FFmpeg local builds (don't commit binaries)
+ffmpeg-runtime/
+ffmpeg-essentials/
+_ffmpeg*.zip
+_ffmpeg_sdk_headers_only_backup/
+
+# Secrets (baseline leak protection)
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.kdbx

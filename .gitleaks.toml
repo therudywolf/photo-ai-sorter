@@ -1,0 +1,17 @@
+title = "therudywolf gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Examples and known-safe patterns"
+paths = [
+  '''\.env\.example$''',
+  '''\.env\..*\.example$''',
+  '''\.env\.sample$''',
+  '''secrets\.h\.example$''',
+  '''\.gitleaks\.toml$''',
+]
+regexes = [
+  '''(?i)(example|changeme|placeholder|your_|redacted|dummy|sample|xxxxxxxx)''',
+]

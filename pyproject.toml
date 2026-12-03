@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photo-ai-sorter"
+version = "0.4.0a1"
+description = "Local desktop tool for sorting photo and video libraries with a vision model."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+  { name = "Rudy Wolf" }
+]
+dependencies = [
+  "customtkinter>=5.2.0",
+  "Pillow>=10.0.0",
+  "requests>=2.31.0",
+  "pillow-heif>=0.16.0",
+  "opencv-python-headless>=4.8.0",
+  "ImageHash>=4.3.1",
+  "numpy>=1.26.0",
+  "send2trash>=1.8.3",
+  "torch>=2.0.0",
+  "open-clip-torch>=2.24.0",
+  "windnd>=1.0.4; sys_platform == 'win32'",
+]
+
+[project.urls]
+Homepage = "https://github.com/therudywolf/photo-ai-sorter"
+Source = "https://github.com/therudywolf/photo-ai-sorter"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+src = ["app", "tests", "main.py", "scripts"]
+
+[tool.ruff.lint]
+# E9/F: real errors & undefined names; I: import order; B: bugbear (catches
+# loop-variable closures, mutable defaults, and similar latent bugs).
+select = ["E9", "F", "I", "B"]
+ignore = ["E501", "E402"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B017"]
