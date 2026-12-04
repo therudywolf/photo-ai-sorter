@@ -11,6 +11,7 @@ from typing import Any
 
 import customtkinter as ctk
 
+from app.text_utils import files_ru, plural_ru
 from app.ui_texts import t as ui_t
 
 
@@ -62,7 +63,7 @@ def open_duplicate_review_window(master: ctk.Misc, result_json: Path) -> None:
         fr = ctk.CTkFrame(scroll, fg_color=("gray88", "gray20"), corner_radius=6)
         fr.pack(fill="x", pady=4)
         tag = ui_t("dup.card.exact_suffix") if exact else ""
-        title = ui_t("dup.review.group_line", n=i + 1, nfiles=len(paths), tag=tag)
+        title = ui_t("dup.review.group_line", n=i + 1, files=files_ru(len(paths)), tag=tag)
         ctk.CTkLabel(fr, text=title, font=ctk.CTkFont(weight="bold"), anchor="w").pack(anchor="w", padx=8, pady=(6, 2))
         if sk:
             ctk.CTkLabel(fr, text=ui_t("dup.review.suggested", path=str(sk)), anchor="w", text_color=("gray30", "gray70")).pack(
@@ -71,7 +72,7 @@ def open_duplicate_review_window(master: ctk.Misc, result_json: Path) -> None:
         for p in paths[:200]:
             ctk.CTkLabel(fr, text=str(p), anchor="w", font=ctk.CTkFont(size=12)).pack(anchor="w", padx=12, pady=1)
         if len(paths) > 200:
-            ctk.CTkLabel(fr, text=ui_t("dup.review.truncated", n=len(paths) - 200), text_color=("gray40", "gray60")).pack(
+            ctk.CTkLabel(fr, text=ui_t("dup.review.truncated", paths=f"{len(paths) - 200} {plural_ru(len(paths) - 200, 'путь', 'пути', 'путей')}"), text_color=("gray40", "gray60")).pack(
                 anchor="w", padx=12, pady=4
             )
 

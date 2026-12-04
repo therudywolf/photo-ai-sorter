@@ -347,7 +347,7 @@ class SortWorker:
                     )
                 except Exception as e:
                     if force:
-                        self._emit({"type": "log", "text": f"session save error: {e!s}"})
+                        self._emit({"type": "log", "text": f"ошибка сохранения сессии: {e!s}"})
 
             save_session("running", 0)
             self._emit(
@@ -371,7 +371,7 @@ class SortWorker:
                 else None
             )
             if manifest is not None:
-                self._emit({"type": "log", "text": f"Review-first manifest: {manifest.path}"})
+                self._emit({"type": "log", "text": f"Отчёт прогона (manifest): {manifest.path}"})
 
             done = 0
             prog_lock = threading.Lock()
@@ -386,7 +386,7 @@ class SortWorker:
                     {
                         "type": "log",
                         "text": (
-                            f"Endpoint pool: {self._endpoint_pool.size} серверов, "
+                            f"Пул серверов: {self._endpoint_pool.size}, "
                             f"api_workers={self.api_workers}. "
                             f"Запросы распределяются round-robin."
                         ),
@@ -439,8 +439,8 @@ class SortWorker:
                                 {
                                     "type": "log",
                                     "text": (
-                                        f"Model reload/crash detected, pausing all workers "
-                                        f"for {cooldown:.0f}s to let model recover..."
+                                        f"Модель перезагружается или упала, все потоки на паузе "
+                                        f"на {cooldown:.0f} с, чтобы она восстановилась..."
                                     ),
                                 }
                             )
@@ -455,8 +455,8 @@ class SortWorker:
                                 {
                                     "type": "log",
                                     "text": (
-                                        "Error storm detected, applying transient backoff "
-                                        f"(~{cooldown:.1f}s) to prevent retry storm."
+                                        "Серия ошибок, включаю временную задержку "
+                                        f"(~{cooldown:.1f} с), чтобы не усиливать лавину повторов."
                                     ),
                                 }
                             )
@@ -562,7 +562,7 @@ class SortWorker:
                 with metrics_lock:
                     metrics["api_errors"] += 1
                 _register_api_error(exc)
-                self._emit({"type": "log", "text": f"video classify fallback {path.name}: {label}: {exc!s}"})
+                self._emit({"type": "log", "text": f"видео {path.name}: запасной путь «{label}»: {exc!s}"})
 
             def _merge_frame_results(results: list[ClassificationResult]) -> ClassificationResult:
                 valid = [r for r in results if r.category != UNCATEGORIZED]
@@ -641,7 +641,7 @@ class SortWorker:
                         self._emit(
                             {
                                 "type": "log",
-                                "text": f"video classify {path.name}: contact sheet returned uncategorized",
+                                "text": f"видео {path.name}: контактный лист без категории",
                             }
                         )
                     return result
@@ -720,7 +720,7 @@ class SortWorker:
                     mtime_ns = int(st.st_mtime_ns)
                     size_bytes = int(st.st_size)
                 except OSError as e:
-                    self._emit({"type": "log", "text": f"stat error {path}: {e}"})
+                    self._emit({"type": "log", "text": f"ошибка чтения файла {path}: {e}"})
                     complete_task(time.monotonic() - t0)
                     return
 
@@ -732,7 +732,7 @@ class SortWorker:
                 ) == "done":
                     with metrics_lock:
                         metrics["cache_skip"] += 1
-                    self._emit({"type": "log", "text": f"resume skip: {path}"})
+                    self._emit({"type": "log", "text": f"пропуск (продолжение сессии): {path}"})
                     complete_task(time.monotonic() - t0)
                     return
 
@@ -743,7 +743,7 @@ class SortWorker:
                         path, mtime_ns=mtime_ns, size_bytes=size_bytes
                     )
                 except OSError as e:
-                    self._emit({"type": "log", "text": f"hash error {path}: {e}"})
+                    self._emit({"type": "log", "text": f"ошибка хеша {path}: {e}"})
                     complete_task(time.monotonic() - t0)
                     return
 
@@ -760,7 +760,7 @@ class SortWorker:
                         sha256=digest,
                         category="cached",
                     )
-                    self._emit({"type": "log", "text": f"skip (already processed): {path}"})
+                    self._emit({"type": "log", "text": f"пропуск (уже обработан): {path}"})
                     complete_task(time.monotonic() - t0)
                     return
 
@@ -782,7 +782,7 @@ class SortWorker:
                                 self._emit(
                                     {
                                         "type": "log",
-                                        "text": f"rollback: no frames decoded {path}",
+                                        "text": f"откат: кадры видео не получены {path}",
                                     }
                                 )
                                 category = UNCATEGORIZED
@@ -844,8 +844,8 @@ class SortWorker:
                             {
                                 "type": "log",
                                 "text": (
-                                    f"API error {path}: {e!s} "
-                                    f"(attempt {attempt}/{CLASSIFY_FILE_MAX_ATTEMPTS})"
+                                    f"ошибка API {path}: {e!s} "
+                                    f"(попытка {attempt} из {CLASSIFY_FILE_MAX_ATTEMPTS})"
                                 ),
                             }
                         )
@@ -862,8 +862,8 @@ class SortWorker:
                             {
                                 "type": "log",
                                 "text": (
-                                    f"retry classify {path.name}: uncategorized "
-                                    f"(attempt {attempt + 1}/{CLASSIFY_FILE_MAX_ATTEMPTS})"
+                                    f"повтор классификации {path.name}: без категории "
+                                    f"(попытка {attempt + 1} из {CLASSIFY_FILE_MAX_ATTEMPTS})"
                                 ),
                             }
                         )
@@ -874,8 +874,8 @@ class SortWorker:
                             {
                                 "type": "log",
                                 "text": (
-                                    f"video classify {path.name}: frame fallbacks exhausted; "
-                                    "leaving uncategorized without repeating the same video request cascade"
+                                    f"видео {path.name}: запасные пути исчерпаны; "
+                                    "файл остаётся без категории, цепочка запросов не повторяется"
                                 ),
                             }
                         )
@@ -904,7 +904,7 @@ class SortWorker:
                     self._emit(
                         {
                             "type": "log",
-                            "text": f"review: {path.name} -> {category} ({result.confidence:.2f})",
+                            "text": f"на проверку: {path.name} -> {category} ({result.confidence:.2f})",
                         }
                     )
                     complete_task(time.monotonic() - t0)
@@ -995,7 +995,7 @@ class SortWorker:
                         try:
                             fut.result()
                         except Exception as e:
-                            self._emit({"type": "log", "text": f"task error: {e!s}"})
+                            self._emit({"type": "log", "text": f"ошибка задачи: {e!s}"})
                 finally:
                     if self._stop.is_set():
                         finish_reason = "stopped"
@@ -1007,7 +1007,7 @@ class SortWorker:
                 finish_reason = "completed"
 
         except Exception as e:
-            self._emit({"type": "log", "text": f"fatal: {e!s}"})
+            self._emit({"type": "log", "text": f"критическая ошибка: {e!s}"})
             finish_reason = "error"
         finally:
             elapsed = max(0.001, time.monotonic() - started_ts)

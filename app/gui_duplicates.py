@@ -37,6 +37,7 @@ from app.settings_store import duplicate_journal_path
 from app.signature_db import SignatureDatabase, make_session_key
 
 _logger = get_logger(__name__)
+from app.text_utils import files_ru, format_metrics_line, plural_ru
 from app.ui_texts import t as ui_t
 from app.video_frames import resolve_ffmpeg_executable
 
@@ -432,7 +433,7 @@ class DuplicatesPane(ctk.CTkFrame):
         ).pack(side="left", padx=(0, 12))
         self._lbl_delete_count = ctk.CTkLabel(
             row_act,
-            text=ui_t("dup.delete.count", n=0),
+            text=ui_t("dup.delete.count", files=files_ru(0)),
             text_color=("gray15", "gray85"),
             font=ctk.CTkFont(weight="bold"),
         )
@@ -622,7 +623,7 @@ class DuplicatesPane(ctk.CTkFrame):
 
     def _refresh_delete_count_and_review_progress(self) -> None:
         n = len(self._collect_delete_paths())
-        self._lbl_delete_count.configure(text=ui_t("dup.delete.count", n=n))
+        self._lbl_delete_count.configure(text=ui_t("dup.delete.count", files=files_ru(n)))
         total = len(self._filtered_indices)
         approved = 0
         for gi in self._filtered_indices:
@@ -1039,7 +1040,8 @@ class DuplicatesPane(ctk.CTkFrame):
         elif msg_type == "metric":
             name = str(msg.get("name", "metric"))
             payload = msg.get("payload", {})
-            self._app._append_log(f"[metrics:{name}] {payload}")
+            _logger.info("metrics %s %s", name, payload)
+            self._app._append_log(format_metrics_line(name, payload))
 
     def _clear_groups_ui(self) -> None:
         self._groups = []
@@ -1230,7 +1232,7 @@ class DuplicatesPane(ctk.CTkFrame):
             f"Групп с удалением: {n_gr_del} из {n_gr_tot} (всего в скане)\n"
             f"Групп после фильтров списка: {n_filt}\n"
             f"{ui_t('dup.delete.approve_only')}\n"
-            f"Пропущено групп (skip): {skipped}\n"
+            f"Пропущено групп: {skipped}\n"
             f"Нет на диске: {missing}\n"
             f"{'-' * 48}\n"
         )
@@ -1275,11 +1277,11 @@ class DuplicatesPane(ctk.CTkFrame):
         n_files, n_gr_del, n_gr_tot, n_filt = self._delete_scope_summary()
         if not messagebox.askyesno(
             ui_t("dup.delete.confirm.title"),
-            f"Удалить {n_files} файл(ов) {mode}?\n\n"
+            f"Удалить {files_ru(n_files)} {mode}?\n\n"
             f"Групп с удалением: {n_gr_del} из {n_gr_tot} (всего в скане).\n"
-            f"В списке после фильтров: {n_filt} групп.\n"
+            f"В списке после фильтров: {n_filt} {plural_ru(n_filt, 'группа', 'группы', 'групп')}.\n"
             f"{ui_t('dup.delete.approve_only')}\n"
-            f"Пропущено групп (skip): {skipped}\n"
+            f"Пропущено групп: {skipped}\n"
             f"Нет на диске: {missing}\n",
         ):
             return
@@ -1307,7 +1309,11 @@ class DuplicatesPane(ctk.CTkFrame):
             if deleted:
                 messagebox.showinfo(
                     ui_t("dup.delete.progress_title"),
-                    ui_t("dup.delete.cancelled_partial", k=len(deleted), total=len(paths)),
+                    ui_t(
+                        "dup.delete.cancelled_partial",
+                        k=len(deleted),
+                        total_files=f"{len(paths)} {plural_ru(len(paths), 'файла', 'файлов', 'файлов')}",
+                    ),
                 )
                 self._append_journal_entry(deleted, trash=trash)
             else:

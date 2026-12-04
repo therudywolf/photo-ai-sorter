@@ -19,6 +19,7 @@ from PIL import Image
 from app.constants import GIF_EXTENSION, STILL_IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, MediaScanMode
 from app.images import _pil_to_rgb, file_sha256
 from app.signature_db import SIG_CACHE_VERSION, SignatureDatabase
+from app.text_utils import files_ru
 from app.video_frames import extract_frames_reduced, is_animated_gif
 
 LogFn = Callable[[str], None]
@@ -739,7 +740,7 @@ def build_groups_from_records(
         max_bucket = max((len(v) for v in buckets.values()), default=0)
         if on_log and max_bucket > 6000:
             on_log(
-                f"Группировка pHash: самая большая корзина размеров — {max_bucket} файлов; "
+                f"Группировка pHash: самая большая корзина размеров — {files_ru(max_bucket)}; "
                 "поиск похожих фото идёт через индекс pHash; видео сравнивается осторожнее по кадрам."
             )
         for idxs in buckets.values():
@@ -757,7 +758,7 @@ def build_groups_from_records(
                 video_radius = max(options.phash_max_hamming, options.phash_video_mean_max)
                 if on_log and len(multiframe) > 1000:
                     on_log(
-                        f"Группировка видео: {len(multiframe)} файлов в корзине; "
+                        f"Группировка видео: {files_ru(len(multiframe))} в корзине; "
                         "используется индекс по кадрам вместо полного перебора."
                     )
                 for ia, ib in _multiframe_candidate_pairs(idxs, records, video_radius):

@@ -21,6 +21,7 @@ from app.file_hash_cache import get_file_hash_cache
 from app.images import image_to_jpeg_base64_data_uri, video_contact_sheet_data_uri
 from app.lm_studio import chat_completion_cfg
 from app.log_config import get_logger
+from app.text_utils import files_ru
 from app.video_frames import extract_frames_reduced, is_animated_gif
 from app.worker import has_disk_space_for_copy, unique_dest_path
 
@@ -179,7 +180,7 @@ def run_hybrid_sort(
     worker._emit(
         {
             "type": "log",
-            "text": f"CLIP: подготовка {total_files} файлов (хеш и кеш, параллельно)…",
+            "text": f"CLIP: подготовка {files_ru(total_files)} (хеш и кеш, параллельно)…",
         }
     )
 
@@ -192,7 +193,7 @@ def run_hybrid_sort(
             mtime_ns = int(st.st_mtime_ns)
             size_bytes = int(st.st_size)
         except OSError as e:
-            worker._emit({"type": "log", "text": f"stat error {path}: {e}"})
+            worker._emit({"type": "log", "text": f"ошибка чтения файла {path}: {e}"})
             return None
 
         if worker.resume_session and worker.db.sort_session_item_status(
@@ -208,7 +209,7 @@ def run_hybrid_sort(
                 path, mtime_ns=mtime_ns, size_bytes=size_bytes
             )
         except OSError as e:
-            worker._emit({"type": "log", "text": f"hash error {path}: {e}"})
+            worker._emit({"type": "log", "text": f"ошибка хеша {path}: {e}"})
             return None
 
         if worker.db.upsert_file_record(digest, str(path), PIPELINE_VERSION) == "skip":
@@ -263,7 +264,7 @@ def run_hybrid_sort(
         {
             "type": "log",
             "text": (
-                f"CLIP: к классификации {len(pending)} файлов "
+                f"CLIP: к классификации {files_ru(len(pending))} "
                 f"(пропущено по кешу/сессии: {int(metrics.get('cache_skip', 0))})."
             ),
         }
@@ -347,7 +348,7 @@ def run_hybrid_sort(
             worker._emit(
                 {
                     "type": "log",
-                    "text": f"review [{via}]: {path.name} -> {category} ({result.confidence:.2f})",
+                    "text": f"на проверку [{via}]: {path.name} -> {category} ({result.confidence:.2f})",
                 }
             )
             complete_task(time.monotonic() - t0)
@@ -385,7 +386,7 @@ def run_hybrid_sort(
         except OSError as e:
             with metrics_lock:
                 metrics["copy_errors"] = int(metrics["copy_errors"]) + 1
-            worker._emit({"type": "log", "text": f"copy error {path}: {e!s}"})
+            worker._emit({"type": "log", "text": f"ошибка копирования {path}: {e!s}"})
         complete_task(time.monotonic() - t0)
 
     still = [x for x in pending if not x["use_video"]]
@@ -432,7 +433,7 @@ def run_hybrid_sort(
                 worker._emit(
                     {
                         "type": "log",
-                        "text": f"CLIP batch error: {e!s} — батч пропущен, файлы в review",
+                        "text": f"ошибка батча CLIP: {e!s} — батч пропущен, файлы на проверку",
                     }
                 )
                 results = [
@@ -455,7 +456,7 @@ def run_hybrid_sort(
                         _apply_item(item, result, via="clip")
                     except Exception as e:
                         worker._emit(
-                            {"type": "log", "text": f"apply error {item['path']}: {e!s}"}
+                            {"type": "log", "text": f"ошибка применения {item['path']}: {e!s}"}
                         )
 
             if vlm_items and vlm_enabled:
@@ -484,7 +485,7 @@ def run_hybrid_sort(
                             _apply_item(item, result, via=via)
                         except Exception as e:
                             worker._emit(
-                                {"type": "log", "text": f"apply error {item['path']}: {e!s}"}
+                                {"type": "log", "text": f"ошибка применения {item['path']}: {e!s}"}
                             )
 
             with worker.db._lock:
@@ -511,7 +512,7 @@ def run_hybrid_sort(
                     frames = fut.result(timeout=video_timeout_s) or []
             except Exception as e:
                 worker._emit(
-                    {"type": "log", "text": f"video frame error {path.name}: {e!s}"}
+                    {"type": "log", "text": f"ошибка кадров видео {path.name}: {e!s}"}
                 )
 
             try:
@@ -523,7 +524,7 @@ def run_hybrid_sort(
                     )
             except Exception as e:
                 worker._emit(
-                    {"type": "log", "text": f"video clip error {path.name}: {e!s}"}
+                    {"type": "log", "text": f"ошибка CLIP для видео {path.name}: {e!s}"}
                 )
                 clip_res = ClassificationResult(
                     UNCATEGORIZED, [], 0.0, "video_clip_error", True, ""
@@ -554,7 +555,7 @@ def run_hybrid_sort(
                 _apply_item(item, result, via=via)
             except Exception as e:
                 worker._emit(
-                    {"type": "log", "text": f"apply error {path}: {e!s}"}
+                    {"type": "log", "text": f"ошибка применения {path}: {e!s}"}
                 )
             with worker.db._lock:
                 worker.db._maybe_commit(force=True)

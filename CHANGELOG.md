@@ -7,7 +7,18 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Russian plural forms in the window and the log: "3 файла", "5 файлов", "21 файл" (new `plural_ru` and `files_ru` in `app/text_utils.py`); before, the duplicate viewer showed "Группа 2 — 3 файлов" and the delete counter "файл(ов)".
+- The log no longer prints a raw Python dict at the end of a run: `[metrics:sort_summary] {...}` is now one line, for example "Итог: скопировано 64, уже обработаны ранее 2, на проверку 4, запросов к модели 72, 3,6 с". The dict goes to the Python logger (`INFO`, `metrics ...`).
+- The "Контекст для ИИ" box no longer cuts its last line in half: its height is a whole number of lines.
+- Duplicate viewer: under each file name the folder relative to the scanned one is shown, so same-named files in different folders no longer look identical.
+
 ### Changed
+
+- The window speaks one language: "О программе" instead of "About / License", "Ключ API", "LM Studio: запросов …, в среднем …, на проверку …" instead of "LM health: … avg … review", Russian log lines ("пропуск (уже обработан)", "повтор классификации … (попытка 2 из 3)", errors, statuses) and a Russian About text. Identifiers (profile names, category folders, `USER_CONTEXT`) stay as they are.
+- Sort tab: the settings scroll on top, the run buttons, progress and log stay in view below and the log takes the remaining height, so a run can be watched at 1280x800 without scrolling. The "LM Studio / OpenAI-совместимый API" and "Дополнительные инструкции" blocks have a fold toggle in the header; the state is saved in `gui_settings.json` (`collapsed_sections`), default expanded.
+- README: duplicate review picture first, "What you get" with the Sort tab and the result tree; `tools/make_screenshots.py` also writes `docs/sort-example.txt`.
 
 - Licence: PolyForm Noncommercial 1.0.0 (`LICENSE`, `NOTICE`, source headers, `pyproject.toml`, About window).
 - One built-in category list (`DEFAULT_CATEGORIES`, 25 categories) and one tag mode, `preset` ("Стандартный"); tag modes saved by older versions are migrated to it.

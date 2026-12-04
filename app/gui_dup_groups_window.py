@@ -16,6 +16,7 @@ import customtkinter as ctk
 from app.constants import VIDEO_EXTENSIONS
 from app.dup_thumbs import thumb_ctk
 from app.dup_ui_constants import CTK_ACCENT_PRIMARY, CTK_ACCENT_PRIMARY_HOVER
+from app.text_utils import files_ru, relative_folder_label
 from app.ui_texts import t as ui_t
 
 if TYPE_CHECKING:
@@ -364,12 +365,13 @@ class DuplicateGroupsViewer(ctk.CTkToplevel):
         g = self._pane._group_records[gi]
         paths = [Path(p) for p in g["paths"]]
         n_paths = len(paths)
+        scan_root = Path(self._pane._dir_var.get().strip() or ".")
         km = self._pane._group_keep_check_vars[gi]
         skip_var = self._pane._group_skip_vars[gi]
         appr_var = self._pane._group_approved_vars[gi]
         del_all_var = self._pane._group_delete_entire_vars[gi]
 
-        title = ui_t("dup.card.group_title", n=self._fp + 1, count=n_paths)
+        title = ui_t("dup.card.group_title", n=self._fp + 1, files=files_ru(n_paths))
         if g.get("is_exact"):
             title += ui_t("dup.card.exact_suffix")
         ctk.CTkLabel(self._scroll_body, text=title, font=ctk.CTkFont(size=19, weight="bold")).pack(anchor="w", padx=4, pady=(6, 10))
@@ -421,7 +423,7 @@ class DuplicateGroupsViewer(ctk.CTkToplevel):
         inner = ctk.CTkScrollableFrame(
             self._scroll_body,
             orientation="horizontal",
-            height=VIEWER_THUMB_SIZE[1] + 128,
+            height=VIEWER_THUMB_SIZE[1] + 150,
             fg_color=("gray90", "gray18"),
             corner_radius=12,
         )
@@ -443,6 +445,13 @@ class DuplicateGroupsViewer(ctk.CTkToplevel):
             else:
                 img_label.configure(text="—")
             ctk.CTkLabel(cell, text=p.name, wraplength=VIEWER_THUMB_SIZE[0] + 40).pack()
+            ctk.CTkLabel(
+                cell,
+                text=relative_folder_label(p, scan_root),
+                font=ctk.CTkFont(size=11),
+                text_color=("gray40", "gray60"),
+                wraplength=VIEWER_THUMB_SIZE[0] + 40,
+            ).pack()
             ctk.CTkCheckBox(
                 cell,
                 text=ui_t("dup.card.keep"),

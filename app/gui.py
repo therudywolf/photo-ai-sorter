@@ -8,6 +8,7 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter.filedialog as filedialog
+import tkinter.font as tkfont
 import tkinter.messagebox as messagebox
 import webbrowser
 from pathlib import Path
@@ -50,11 +51,21 @@ from app.settings_store import load_gui_settings, load_secret_settings, save_gui
 from app.signature_db import SignatureDatabase
 from app.tag_config import TagMode, resolve_tag_config
 from app.task_state import TaskState
+from app.text_utils import files_ru, format_metrics_line
 from app.ui_texts import t
 from app.video_frames import resolve_ffmpeg_executable
 from app.worker import SortWorker
 
 _logger = get_logger(__name__)
+
+
+_STATUS_RU = {
+    "completed": "завершено",
+    "stopped": "остановлено",
+    "paused": "на паузе",
+    "interrupted": "прервано",
+    "error": "ошибка",
+}
 
 
 def _format_eta(seconds: float) -> str:
@@ -74,6 +85,16 @@ def _section_label(parent: ctk.CTkFrame, text: str) -> None:
     ctk.CTkLabel(parent, text=text, font=ctk.CTkFont(size=13, weight="bold"), anchor="w").pack(
         anchor="w", padx=4, pady=(4, 2)
     )
+
+
+def _fit_textbox_to_lines(box: ctk.CTkTextbox, lines: int) -> None:
+    """Set the height of a CTkTextbox to a whole number of text lines (no half-cut last line)."""
+    inner = box._textbox
+    linespace = tkfont.Font(font=inner.cget("font")).metrics("linespace")
+    scaling = box._apply_widget_scaling(1)
+    text_pad = 2 * (int(inner.cget("pady")) + int(inner.cget("borderwidth")))
+    frame_gap = 12  # CTkTextbox leaves 6 px above and below the text area
+    box.configure(height=round((lines * linespace + text_pad) / scaling + frame_gap))
 
 
 def _setup_dialog(win: ctk.CTkToplevel, parent: ctk.CTk, *, modal: bool = False) -> None:
@@ -175,6 +196,7 @@ class App(ctk.CTk):
         self._running = False
         self._current_run_id: str | None = None
         self._dup_pane: DuplicatesPane | None = None
+        self._collapsed_sections: dict[str, bool] = {}
 
         saved = load_gui_settings()
         secrets = load_secret_settings()
@@ -343,7 +365,7 @@ class App(ctk.CTk):
         ).pack(side="left")
         ctk.CTkButton(
             header,
-            text="About / License",
+            text=t("about.button"),
             width=140,
             fg_color=("gray75", "gray30"),
             command=self._show_about_dialog,
@@ -353,8 +375,15 @@ class App(ctk.CTk):
         self._tabs.pack(fill="both", expand=True, padx=0, pady=0)
         tab_sort = self._tabs.add(t("tabs.sort"))
         tab_dup = self._tabs.add(t("tabs.duplicates"))
+        # Settings scroll on top; run buttons, progress and log stay in view below
+        # and the log takes the height that is left.
+        tab_sort.grid_columnconfigure(0, weight=1)
+        tab_sort.grid_rowconfigure(0, weight=2)
+        tab_sort.grid_rowconfigure(1, weight=1, minsize=330)
         sort_scroll = ctk.CTkScrollableFrame(tab_sort, fg_color="transparent")
-        sort_scroll.pack(fill="both", expand=True)
+        sort_scroll.grid(row=0, column=0, sticky="nsew")
+        sort_bottom = ctk.CTkFrame(tab_sort, fg_color="transparent")
+        sort_bottom.grid(row=1, column=0, sticky="nsew")
         P = sort_scroll
 
         folders = ctk.CTkFrame(P, fg_color=("gray90", "gray16"), corner_radius=8)
@@ -537,9 +566,10 @@ class App(ctk.CTk):
         self._update_refs_button()
         self._update_hybrid_options_visibility()
 
-        lm = ctk.CTkFrame(P, fg_color=("gray90", "gray16"), corner_radius=8)
-        lm.pack(fill="x", **pad)
-        _section_label(lm, t("lm.title"))
+        lm_outer = ctk.CTkFrame(P, fg_color=("gray90", "gray16"), corner_radius=8)
+        lm_outer.pack(fill="x", **pad)
+        lm = ctk.CTkFrame(lm_outer, fg_color="transparent")
+        self._make_collapsible(lm_outer, lm, "lm", t("lm.title"))
 
         row_api = ctk.CTkFrame(lm, fg_color="transparent")
         row_api.pack(fill="x", padx=8, pady=(0, 4))
@@ -659,13 +689,15 @@ class App(ctk.CTk):
             command=self._open_context_tags,
         ).pack(side="right")
         self._context = ctk.CTkTextbox(P, height=70, state="normal")
+        _fit_textbox_to_lines(self._context, 4)
         self._context.pack(fill="x", padx=12, pady=(0, 6))
         self._context.insert("1.0", "")
         self._refresh_context_display()
 
-        prompt_box = ctk.CTkFrame(P, fg_color=("gray90", "gray16"), corner_radius=8)
-        prompt_box.pack(fill="x", padx=12, pady=(0, 6))
-        _section_label(prompt_box, t("prompt.title"))
+        prompt_outer = ctk.CTkFrame(P, fg_color=("gray90", "gray16"), corner_radius=8)
+        prompt_outer.pack(fill="x", padx=12, pady=(0, 6))
+        prompt_box = ctk.CTkFrame(prompt_outer, fg_color="transparent")
+        self._make_collapsible(prompt_outer, prompt_box, "prompt", t("prompt.title"))
         ctk.CTkLabel(
             prompt_box,
             text=t("prompt.extra"),
@@ -675,7 +707,7 @@ class App(ctk.CTk):
         self._prompt_extra = ctk.CTkEntry(prompt_box, textvariable=self._prompt_extra_var)
         self._prompt_extra.pack(fill="x", padx=8, pady=(0, 8))
 
-        btns = ctk.CTkFrame(P, fg_color="transparent")
+        btns = ctk.CTkFrame(sort_bottom, fg_color="transparent")
         btns.pack(fill="x", **pad)
         self._btn_start = ctk.CTkButton(btns, text=t("buttons.start"), width=130, command=self._on_start, state="disabled")
         self._btn_start.pack(side="left", padx=(0, 8))
@@ -692,7 +724,7 @@ class App(ctk.CTk):
         self._btn_stop = ctk.CTkButton(btns, text=t("buttons.stop"), command=self._on_stop, state="disabled")
         self._btn_stop.pack(side="left", padx=(0, 8))
 
-        sort_options = ctk.CTkFrame(P, fg_color="transparent")
+        sort_options = ctk.CTkFrame(sort_bottom, fg_color="transparent")
         sort_options.pack(fill="x", padx=12, pady=(0, 6))
         self._chk_review_first = ctk.CTkCheckBox(
             sort_options,
@@ -717,7 +749,7 @@ class App(ctk.CTk):
         )
         self._btn_clear_cache.pack(side="right")
 
-        prog_row = ctk.CTkFrame(P, fg_color="transparent")
+        prog_row = ctk.CTkFrame(sort_bottom, fg_color="transparent")
         prog_row.pack(fill="x", **pad)
         self._progress = ctk.CTkProgressBar(prog_row)
         self._progress.pack(fill="x", padx=12, pady=(8, 4))
@@ -739,8 +771,8 @@ class App(ctk.CTk):
         )
         self._health_label.pack(pady=(0, 8))
 
-        ctk.CTkLabel(P, text=t("log.title"), anchor="w").pack(anchor="w", padx=12)
-        self._log = ctk.CTkTextbox(P, height=200)
+        ctk.CTkLabel(sort_bottom, text=t("log.title"), anchor="w").pack(anchor="w", padx=12)
+        self._log = ctk.CTkTextbox(sort_bottom, height=100)
         self._log.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
         self._total_files = 0
@@ -754,20 +786,53 @@ class App(ctk.CTk):
         self._dup_pane = DuplicatesPane(dup_scroll, self)
         self._dup_pane.pack(fill="both", expand=True, padx=4, pady=4)
 
+    def _make_collapsible(self, outer: ctk.CTkFrame, body: ctk.CTkFrame, key: str, title: str) -> None:
+        """Header button that shows or hides ``body``; the state is saved with the other settings."""
+        collapsed_saved = self._loaded_settings.get("collapsed_sections", {})
+        collapsed = bool(isinstance(collapsed_saved, dict) and collapsed_saved.get(key, False))
+        self._collapsed_sections[key] = collapsed
+        btn = ctk.CTkButton(
+            outer,
+            text="",
+            anchor="w",
+            height=26,
+            fg_color="transparent",
+            hover_color=("gray80", "gray25"),
+            text_color=("gray10", "gray90"),
+            font=ctk.CTkFont(size=13, weight="bold"),
+        )
+        btn.pack(fill="x", padx=2, pady=(2, 0))
+
+        def apply() -> None:
+            is_collapsed = self._collapsed_sections[key]
+            btn.configure(text=("▸ " if is_collapsed else "▾ ") + title)
+            if is_collapsed:
+                body.pack_forget()
+            else:
+                body.pack(fill="x")
+
+        def toggle() -> None:
+            self._collapsed_sections[key] = not self._collapsed_sections[key]
+            apply()
+            self._save_gui_settings()
+
+        btn.configure(command=toggle)
+        apply()
+
     def _show_about_dialog(self) -> None:
         win = ctk.CTkToplevel(self)
-        win.title("About / License")
+        win.title(t("about.title"))
         win.geometry("620x430")
         _setup_dialog(win, self)
         text = (
             "Photo AI Sorter\n\n"
             "Copyright (c) 2026 Rudy Wolf (https://github.com/therudywolf).\n\n"
-            "License: PolyForm Noncommercial License 1.0.0. You may use, change and share this "
-            "program for any noncommercial purpose; commercial use needs the author's written "
-            "permission. The source is available, but this is not an open-source license.\n\n"
-            "This program comes WITHOUT ANY WARRANTY.\n\n"
-            "Source code: https://github.com/therudywolf/photo-ai-sorter\n"
-            "Full license text is included in the LICENSE file and the Required Notice in NOTICE."
+            "Лицензия: PolyForm Noncommercial License 1.0.0. Программу можно использовать, менять и "
+            "передавать дальше в любых некоммерческих целях; для коммерческого использования нужно "
+            "письменное разрешение автора. Исходный код открыт, но это не лицензия open source.\n\n"
+            "Программа поставляется БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ.\n\n"
+            "Исходный код: https://github.com/therudywolf/photo-ai-sorter\n"
+            "Полный текст лицензии лежит в файле LICENSE, обязательное уведомление об авторстве — в файле NOTICE."
         )
         tb = ctk.CTkTextbox(win, font=ctk.CTkFont(size=13), wrap="word")
         tb.pack(fill="both", expand=True, padx=12, pady=(12, 8))
@@ -1163,6 +1228,7 @@ class App(ctk.CTk):
                         "dup_force_recompute_default": self._dup_force_recompute_default,
                     },
                     "duplicate_finder": dup,
+                    "collapsed_sections": dict(self._collapsed_sections),
                     "fast_classify": self._fast_classify_gui_settings_block(),
                 }
             )
@@ -1203,9 +1269,9 @@ class App(ctk.CTk):
     def _sort_session_summary(self, row) -> str:
         done = int(row["done_files"] or 0)
         total = int(row["total_files"] or 0)
-        status = str(row["status"] or "unknown")
+        status = _STATUS_RU.get(str(row["status"] or ""), str(row["status"] or "неизвестно"))
         src = str(row["source_dir"] or "")
-        return f"{done}/{total} файлов, статус {status}\n{src}"
+        return f"{done}/{total} файлов, статус: {status}\n{src}"
 
     def _apply_sort_session_to_fields(self, row) -> None:
         self._in_var.set(str(row["source_dir"] or ""))
@@ -1369,7 +1435,7 @@ class App(ctk.CTk):
     def _flush_channel_error_summary(self) -> None:
         if self._channel_err_suppressed > 0:
             self._append_log(
-                f"[channel] suppress similar channel errors: {self._channel_err_suppressed}"
+                f"[канал] повторные ошибки канала скрыты: {self._channel_err_suppressed}"
             )
             self._channel_err_suppressed = 0
         self._channel_err_streak = 0
@@ -1738,7 +1804,7 @@ class App(ctk.CTk):
                 self._prog_label.configure(text=f"{self._done_files} / {self._total_files}")
             self._eta_label.configure(text=t("eta.left"))
             if self._total_files >= 50_000 and self._tag_mode_var.get() in {"auto", "free"}:
-                self._append_log(t("sort.warn_many_files_free", n=self._total_files))
+                self._append_log(t("sort.warn_many_files_free", files=files_ru(self._total_files)))
         elif msg_type == "current":
             p = msg.get("path", "")
             self._append_log(f"{prefix}Файл: {p}")
@@ -1781,7 +1847,7 @@ class App(ctk.CTk):
             if self._channel_err_streak > 0:
                 self._flush_channel_error_summary()
             reason = msg.get("reason", "")
-            self._append_log(f"{prefix}--- Готово ({reason}) ---")
+            self._append_log(f"{prefix}--- Готово ({_STATUS_RU.get(str(reason), reason)}) ---")
             if run_id:
                 self._workers.pop(str(run_id), None)
             remaining = [w for w in self._workers.values() if w.is_alive()]
@@ -1801,7 +1867,7 @@ class App(ctk.CTk):
             done = int(msg.get("done", 0) or 0)
             total = int(msg.get("total", 0) or 0)
             if status and status != "running":
-                self._append_log(f"{prefix}Сессия сортировки сохранена: {status}, {done}/{total}.")
+                self._append_log(f"{prefix}Сессия сортировки сохранена: {_STATUS_RU.get(status, status)}, {done}/{total}.")
         elif msg_type == "state_changed":
             state = str(msg.get("state", ""))
             if state == TaskState.PAUSED.value:
@@ -1811,14 +1877,15 @@ class App(ctk.CTk):
         elif msg_type == "metric":
             name = str(msg.get("name", "metric"))
             payload = msg.get("payload", {})
-            self._append_log(f"{prefix}[metrics:{name}] {payload}")
+            _logger.info("metrics %s %s", name, payload)
+            self._append_log(prefix + format_metrics_line(name, payload))
         elif msg_type == "health":
             payload = msg.get("payload", {})
             self._health_label.configure(
                 text=t(
                     "health.api",
                     calls=payload.get("api_calls", 0),
-                    avg=payload.get("avg_api_sec", 0),
+                    avg=str(payload.get("avg_api_sec", 0)).replace(".", ","),
                     errors=payload.get("api_errors", 0),
                     review=payload.get("needs_review", 0),
                 )

@@ -17,7 +17,8 @@ Canonical folders for a working copy of Photo AI Sorter.
 | `requirements-gpu.txt` | Optional CUDA PyTorch overlay |
 | `scripts/install_torch_cuda.ps1` | GPU PyTorch install helper |
 | `examples/` | Sample JSON configs (not used at runtime) |
-| `docs/` | User/developer documentation |
+| `docs/` | User/developer documentation; `docs/img/` holds the README screenshots |
+| `tools/make_screenshots.py` | Rebuilds `docs/img/*.png` on a synthetic library (Windows) |
 | `data/README.txt` | Explains local `data/` layout |
 | `tmp/README.txt` | Explains local `tmp/` cache layout |
 

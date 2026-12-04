@@ -28,6 +28,7 @@ from app.images import image_to_jpeg_base64_data_uri, pil_image_to_jpeg_data_uri
 from app.lm_studio import pair_images_duplicate_decision
 from app.signature_db import SignatureDatabase, make_session_key
 from app.task_state import TaskState
+from app.text_utils import files_ru
 from app.video_frames import extract_frames_reduced, is_animated_gif
 
 
@@ -164,7 +165,7 @@ class DuplicateFinderWorker:
                             "type": "log",
                             "text": (
                                 "Дубликаты: быстрый точный режим пропустил "
-                                f"{skipped_unique_sizes} файлов с уникальным размером без чтения содержимого."
+                                f"{files_ru(skipped_unique_sizes)} с уникальным размером без чтения содержимого."
                             ),
                         }
                     )
@@ -237,7 +238,7 @@ class DuplicateFinderWorker:
                     try:
                         fut.result()
                     except Exception as e:
-                        self._emit({"type": "log", "text": f"dup task: {e!s}"})
+                        self._emit({"type": "log", "text": f"ошибка задачи поиска дубликатов: {e!s}"})
 
             if self._stop.is_set():
                 finish_reason = "stopped"
@@ -292,7 +293,7 @@ class DuplicateFinderWorker:
                                 llm_cache[(pa, pb)] = dec
                                 metrics["llm_pairs"] += 1
                             except Exception as e:
-                                self._emit({"type": "log", "text": f"llm pair: {e!s}"})
+                                self._emit({"type": "log", "text": f"ошибка проверки пары моделью: {e!s}"})
                             llm_done += 1
                             self._emit_stage("llm_verify", llm_done, llm_total)
                             if llm_done % 10 == 0 or llm_done == llm_total:
@@ -347,7 +348,7 @@ class DuplicateFinderWorker:
                 payload={"paths": [str(x.path) for x in records], "groups": serial_groups},
             )
         except Exception as e:
-            self._emit({"type": "log", "text": f"dup fatal: {e!s}"})
+            self._emit({"type": "log", "text": f"критическая ошибка поиска дубликатов: {e!s}"})
             finish_reason = "error"
         finally:
             elapsed = max(0.001, time.monotonic() - wall_t0)
