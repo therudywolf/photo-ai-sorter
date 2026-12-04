@@ -275,3 +275,76 @@ def test_video_multiframe_grouping_finds_shifted_frame_match(tmp_path: Path) -> 
 
     assert len(groups) == 1
     assert groups[0].paths == [a, b]
+
+
+def _scene(width: int, height: int) -> Image.Image:
+    """A synthetic picture with structure, drawn at any size (no files in the repo)."""
+    from PIL import ImageDraw
+
+    base = Image.new("RGB", (1920, 1080), (30, 40, 90))
+    d = ImageDraw.Draw(base)
+    d.ellipse((200, 150, 900, 800), fill=(220, 60, 40))
+    d.rectangle((1000, 100, 1700, 500), fill=(240, 220, 60))
+    d.polygon([(900, 1000), (1500, 600), (1850, 1050)], fill=(40, 200, 120))
+    d.line((0, 0, 1920, 1080), fill=(255, 255, 255), width=40)
+    return base.resize((width, height), Image.Resampling.LANCZOS)
+
+
+def _sig(tmp_path: Path, name: str, size: tuple[int, int], opts: DuplicateFinderOptions) -> FileDupInfo:
+    path = tmp_path / name
+    _scene(*size).save(path, format="PNG")
+    db = SignatureDatabase(tmp_path / f"{name}.sqlite3")
+    rec = compute_one_signature(path, db, opts, force_recompute=True, on_log=lambda _: None)
+    assert rec is not None
+    assert (rec.width, rec.height) == size
+    return rec
+
+
+def _perceptual_opts(**kw: object) -> DuplicateFinderOptions:
+    return DuplicateFinderOptions(include_exact=False, include_perceptual=True, parallel_workers=1, **kw)  # type: ignore[arg-type]
+
+
+def test_near_duplicates_across_size_bucket_edge_are_grouped(tmp_path: Path) -> None:
+    # 1023 // 32 == 31 and 1025 // 32 == 32: used to land in different buckets and never meet.
+    opts = _perceptual_opts()
+    ra = _sig(tmp_path, "a.png", (1023, 575), opts)
+    rb = _sig(tmp_path, "b.png", (1025, 576), opts)
+    groups = build_groups_from_records([ra, rb], opts)
+    assert len(groups) == 1
+    assert len(groups[0].paths) == 2
+
+
+def test_downscaled_copy_is_grouped(tmp_path: Path) -> None:
+    opts = _perceptual_opts()
+    big = _sig(tmp_path, "big.png", (1920, 1080), opts)
+    small = _sig(tmp_path, "small.png", (1280, 720), opts)
+    groups = build_groups_from_records([big, small], opts)
+    assert len(groups) == 1
+    assert groups[0].suggested_keep == big.path
+
+
+def test_same_dimensions_option_keeps_exact_size_rule(tmp_path: Path) -> None:
+    opts = _perceptual_opts(meta_require_same_dimensions=True)
+    big = _sig(tmp_path, "big.png", (1920, 1080), opts)
+    small = _sig(tmp_path, "small.png", (1280, 720), opts)
+    edge_a = _sig(tmp_path, "ea.png", (1023, 575), opts)
+    edge_b = _sig(tmp_path, "eb.png", (1025, 576), opts)
+    twin = _sig(tmp_path, "twin.png", (1920, 1080), opts)
+    groups = build_groups_from_records([big, small, edge_a, edge_b, twin], opts)
+    assert [sorted(p.name for p in g.paths) for g in groups] == [["big.png", "twin.png"]]
+
+
+def test_different_aspect_ratio_is_not_grouped_across_sizes(tmp_path: Path) -> None:
+    opts = _perceptual_opts()
+    wide = _sig(tmp_path, "wide.png", (1920, 1080), opts)
+    square = _sig(tmp_path, "square.png", (1080, 1080), opts)
+    assert build_groups_from_records([wide, square], opts) == []
+
+
+def test_area_ratio_limit_is_an_option(tmp_path: Path) -> None:
+    default = _perceptual_opts()
+    big = _sig(tmp_path, "big.png", (1920, 1080), default)
+    thumb = _sig(tmp_path, "thumb.png", (480, 270), default)  # area ratio 16
+    assert build_groups_from_records([big, thumb], default) == []
+    relaxed = _perceptual_opts(max_area_ratio=20.0)
+    assert len(build_groups_from_records([big, thumb], relaxed)) == 1

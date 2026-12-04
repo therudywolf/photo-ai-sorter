@@ -53,6 +53,8 @@ class DuplicateFinderOptions:
     llm_hamming_max: int = 14
     hash_max_side: int = 256
     meta_require_same_dimensions: bool = False
+    max_area_ratio: float = 3.5
+    max_aspect_ratio: float = 1.25
     video_sample_frames: int = 3
     keep_policy: Literal["largest_pixels", "newest_mtime", "largest_file"] = "largest_pixels"
     parallel_workers: int = 3
@@ -142,6 +144,8 @@ def merge_options_from_dict(d: dict[str, Any], base: DuplicateFinderOptions) -> 
     o.llm_hamming_max = max(0, min(64, int(d.get("llm_hamming_max", o.llm_hamming_max))))
     o.hash_max_side = max(64, min(512, int(d.get("hash_max_side", o.hash_max_side))))
     o.meta_require_same_dimensions = bool(d.get("meta_require_same_dimensions", o.meta_require_same_dimensions))
+    o.max_area_ratio = max(1.0, min(1000.0, float(d.get("max_area_ratio", o.max_area_ratio))))
+    o.max_aspect_ratio = max(1.0, min(10.0, float(d.get("max_aspect_ratio", o.max_aspect_ratio))))
     o.video_sample_frames = max(1, min(12, int(d.get("video_sample_frames", o.video_sample_frames))))
     o.parallel_workers = _clamp_duplicate_workers(int(d.get("parallel_workers", o.parallel_workers)))
     kp = str(d.get("keep_policy", o.keep_policy))
@@ -167,6 +171,8 @@ def options_to_dict(o: DuplicateFinderOptions) -> dict[str, Any]:
         "llm_hamming_max": o.llm_hamming_max,
         "hash_max_side": o.hash_max_side,
         "meta_require_same_dimensions": o.meta_require_same_dimensions,
+        "max_area_ratio": o.max_area_ratio,
+        "max_aspect_ratio": o.max_aspect_ratio,
         "video_sample_frames": o.video_sample_frames,
         "keep_policy": o.keep_policy,
         "parallel_workers": _clamp_duplicate_workers(o.parallel_workers),
@@ -374,9 +380,32 @@ def _hash_int(h: imagehash.ImageHash | None) -> int | None:
 
 
 def _size_bucket_key(r: FileDupInfo, options: DuplicateFinderOptions) -> tuple[int, int]:
-    if options.meta_require_same_dimensions:
-        return (r.width or -1, r.height or -1)
-    return ((r.width or -1) // 32, (r.height or -1) // 32)
+    """Bucket key; only meaningful with ``meta_require_same_dimensions`` (exact width x height)."""
+    return (r.width or -1, r.height or -1)
+
+
+def _candidate_groups(
+    records: list[FileDupInfo],
+    options: DuplicateFinderOptions,
+    *,
+    require_phash: bool = True,
+) -> list[list[int]]:
+    """
+    Groups of record indexes that may be compared with each other.
+
+    With ``meta_require_same_dimensions`` only files of identical width x height share a
+    group. Otherwise there is one group for the whole library: sizes must not split
+    candidates (a downscaled copy or a file one pixel across a bucket edge would never
+    be compared). Scale comes from the BK-tree on pHash, and pairs are then filtered by
+    ``_likely_candidate`` (area and aspect-ratio tolerance), not by buckets.
+    """
+    idxs = [i for i, r in enumerate(records) if not require_phash or r.phash is not None]
+    if not options.meta_require_same_dimensions:
+        return [idxs] if idxs else []
+    buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for i in idxs:
+        buckets[_size_bucket_key(records[i], options)].append(i)
+    return [buckets[k] for k in sorted(buckets)]
 
 
 def _has_multiframe_signature(r: FileDupInfo) -> bool:
@@ -474,7 +503,7 @@ def _multi_frame_phash_mean_dist(
 
 def _perceptual_match_records(a: FileDupInfo, b: FileDupInfo, options: DuplicateFinderOptions) -> bool:
     """Согласование pHash (+ dHash для фото) или среднее по кадрам для видео."""
-    if not _likely_candidate(a, b):
+    if not _likely_candidate(a, b, options):
         return False
     fa_m = a.phash_frames if a.phash_frames and len(a.phash_frames) >= 2 else None
     fb_m = b.phash_frames if b.phash_frames and len(b.phash_frames) >= 2 else None
@@ -504,7 +533,9 @@ def _dedupe_records_by_path(records: list[FileDupInfo]) -> list[FileDupInfo]:
     return out
 
 
-def _likely_candidate(a: FileDupInfo, b: FileDupInfo) -> bool:
+def _likely_candidate(a: FileDupInfo, b: FileDupInfo, options: DuplicateFinderOptions | None = None) -> bool:
+    max_area = options.max_area_ratio if options is not None else 3.5
+    max_aspect = options.max_aspect_ratio if options is not None else 1.25
     aw, ah = a.width or 0, a.height or 0
     bw, bh = b.width or 0, b.height or 0
     if aw <= 0 or ah <= 0 or bw <= 0 or bh <= 0:
@@ -512,11 +543,11 @@ def _likely_candidate(a: FileDupInfo, b: FileDupInfo) -> bool:
     area_a = max(1, aw * ah)
     area_b = max(1, bw * bh)
     area_ratio = max(area_a, area_b) / float(min(area_a, area_b))
-    if area_ratio > 3.5:
+    if area_ratio > max_area:
         return False
     ar_a = aw / float(ah)
     ar_b = bw / float(bh)
-    if max(ar_a, ar_b) / max(0.0001, min(ar_a, ar_b)) > 2.0:
+    if max(ar_a, ar_b) / max(0.0001, min(ar_a, ar_b)) > max_aspect:
         return False
     return True
 
@@ -529,21 +560,13 @@ def collect_llm_verification_pairs(
     """
     Candidate pairs for LLM duplicate verification.
 
-    Uses the same coarse size buckets as perceptual grouping (not a full O(n²) scan over
-    all files), so large libraries stay tractable. Pairs that only match across buckets
-    are skipped (rare vs. same-bucket near-duplicates).
+    Uses the pHash BK-tree (not a full O(n²) scan over all files), so large libraries
+    stay tractable. Files are split by exact size only with ``meta_require_same_dimensions``.
     """
     pairs: list[tuple[FileDupInfo, FileDupInfo]] = []
     if max_pairs <= 0 or len(records) < 2:
         return pairs
-    buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
-    for i, r in enumerate(records):
-        if r.phash is None:
-            continue
-        key = _size_bucket_key(r, options)
-        buckets[key].append(i)
-    for key in sorted(buckets.keys()):
-        idxs = buckets[key]
+    for idxs in _candidate_groups(records, options):
         candidate_pairs = _phash_candidate_pairs(idxs, records, options.llm_hamming_max)
         if options.include_semantic:
             candidate_pairs.extend(
@@ -556,7 +579,7 @@ def collect_llm_verification_pairs(
                 continue
             seen_pairs.add(pair_key)
             ai, bi = records[ia], records[ib]
-            if not _likely_candidate(ai, bi):
+            if not _likely_candidate(ai, bi, options):
                 continue
             if ai.sha256 and bi.sha256 and ai.sha256 == bi.sha256:
                 continue
@@ -731,19 +754,14 @@ def build_groups_from_records(
                     uf.union(h, i)
 
     if options.include_perceptual:
-        buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
-        for i, r in enumerate(records):
-            if r.phash is None:
-                continue
-            key = _size_bucket_key(r, options)
-            buckets[key].append(i)
-        max_bucket = max((len(v) for v in buckets.values()), default=0)
+        groups_to_compare = _candidate_groups(records, options)
+        max_bucket = max((len(v) for v in groups_to_compare), default=0)
         if on_log and max_bucket > 6000:
             on_log(
-                f"Группировка pHash: самая большая корзина размеров — {files_ru(max_bucket)}; "
+                f"Группировка pHash: сравнивается {files_ru(max_bucket)}; "
                 "поиск похожих фото идёт через индекс pHash; видео сравнивается осторожнее по кадрам."
             )
-        for idxs in buckets.values():
+        for idxs in groups_to_compare:
             indexed = [i for i in idxs if not _has_multiframe_signature(records[i])]
             multiframe = [i for i in idxs if _has_multiframe_signature(records[i])]
             seen_pairs: set[tuple[int, int]] = set()
@@ -788,7 +806,7 @@ def build_groups_from_records(
                 for j in range(i + 1, n):
                     if uf.find(i) == uf.find(j):
                         continue
-                    if not _likely_candidate(records[i], records[j]):
+                    if not _likely_candidate(records[i], records[j], options):
                         continue
                     h = _hamming(records[i].phash, records[j].phash)
                     if options.llm_hamming_min <= h <= options.llm_hamming_max:
@@ -886,12 +904,11 @@ def load_records_from_db(paths: list[Path], sig_db: SignatureDatabase, options: 
     return out
 
 
-def hamming_matrix_stats(records: list[FileDupInfo]) -> tuple[int, int]:
-    buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
-    for i, r in enumerate(records):
-        if r.phash is None:
-            continue
-        buckets[((r.width or -1) // 32, (r.height or -1) // 32)].append(i)
-    max_sz = max((len(v) for v in buckets.values()), default=0)
-    pairs = sum((len(v) * (len(v) - 1)) // 2 for v in buckets.values() if len(v) > 1)
+def hamming_matrix_stats(
+    records: list[FileDupInfo], options: DuplicateFinderOptions | None = None
+) -> tuple[int, int]:
+    """Upper bound of pairs a full scan would need and the largest comparison group (for the log only)."""
+    groups = _candidate_groups(records, options or DuplicateFinderOptions())
+    max_sz = max((len(v) for v in groups), default=0)
+    pairs = sum((len(v) * (len(v) - 1)) // 2 for v in groups if len(v) > 1)
     return pairs, max_sz

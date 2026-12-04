@@ -9,6 +9,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Duplicate search no longer splits files into size buckets when "same dimensions" is off: a downscaled copy (1920x1080 and 1280x720) or a pair on either side of a 32-pixel bucket edge (width 1023 and 1025) is now compared. Candidates come from one pHash BK-tree over the whole library (no O(n^2) scan) and are then filtered by area and aspect-ratio tolerance. With `meta_require_same_dimensions` the behaviour is unchanged (exact width x height only).
+- New options `max_area_ratio` (default 3.5, the old hard-coded limit) and `max_aspect_ratio` (default 1.25; it was a hard-coded 2.0 that bucketing used to make stricter in practice). Pairs of very different size, such as a 480x270 thumbnail of a 1920x1080 photo, are still skipped unless `max_area_ratio` is raised.
 - Russian plural forms in the window and the log: "3 файла", "5 файлов", "21 файл" (new `plural_ru` and `files_ru` in `app/text_utils.py`); before, the duplicate viewer showed "Группа 2 — 3 файлов" and the delete counter "файл(ов)".
 - The log no longer prints a raw Python dict at the end of a run: `[metrics:sort_summary] {...}` is now one line, for example "Итог: скопировано 64, уже обработаны ранее 2, на проверку 4, запросов к модели 72, 3,6 с". The dict goes to the Python logger (`INFO`, `metrics ...`).
 - The "Контекст для ИИ" box no longer cuts its last line in half: its height is a whole number of lines.

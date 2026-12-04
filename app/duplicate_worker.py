@@ -328,8 +328,8 @@ class DuplicateFinderWorker:
             )
             self._emit_stage("grouping", 1, 1)
 
-            pairs_est, max_b = hamming_matrix_stats(records)
-            self._emit({"type": "log", "text": f"Дубликаты: групп {len(groups)}, файлов {len(records)}, пар ~{pairs_est}, max корзина {max_b}"})
+            pairs_est, max_b = hamming_matrix_stats(records, options)
+            self._emit({"type": "log", "text": f"Дубликаты: групп {len(groups)}, файлов {len(records)}, пар (верхняя оценка) ~{pairs_est}, макс. группа сравнения {max_b}"})
             serial_groups = [{"paths": [str(x) for x in g.paths], "suggested_keep": str(g.suggested_keep), "is_exact": g.is_exact} for g in groups]
             serial_records = [{"path": str(r.path), "path_norm": r.path_norm, "size_bytes": r.size_bytes, "mtime_ns": r.mtime_ns, "width": r.width, "height": r.height, "sha256": r.sha256} for r in records]
             self._emit({"type": "dup_groups_ready", "groups": serial_groups, "records": serial_records, "records_count": len(records)})
