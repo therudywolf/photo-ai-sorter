@@ -64,10 +64,10 @@ sorted/  (64 files in 6 folders)
 python -m pip install -r requirements-dev.txt
 python -m compileall -q app tests main.py
 python -m ruff check app tests main.py scripts
-python -m pytest -q                        # 235 тестов
+python -m pytest -q                        # 240 тестов
 ```
 
-[CI](.github/workflows/tests.yml) гоняет их на Ubuntu и Windows с Python 3.10–3.12, второй workflow запускает gitleaks. Dockerfile повторяет только компиляцию и тесты (`docker build -t photo-ai-sorter:test .`), окно в нём не запускается. Карта папок: [docs/PROJECT_LAYOUT.md](docs/PROJECT_LAYOUT.md). Изменения: [CHANGELOG.md](CHANGELOG.md). Состояние проекта: [docs/STATUS.md](docs/STATUS.md).
+[CI](.github/workflows/tests.yml) гоняет их на Ubuntu и Windows с Python 3.10–3.12, второй workflow запускает gitleaks. Dockerfile повторяет только компиляцию и тесты (`docker build -t photo-ai-sorter:test .`), окно в нём не запускается. Карта папок: [docs/PROJECT_LAYOUT.md](docs/PROJECT_LAYOUT.md). Изменения: [CHANGELOG.md](CHANGELOG.md). Состояние проекта: [docs/STATUS_RU.md](docs/STATUS_RU.md).
 
 ## Лицензия
 

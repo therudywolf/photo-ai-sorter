@@ -64,7 +64,7 @@ sorted/  (64 files in 6 folders)
 python -m pip install -r requirements-dev.txt
 python -m compileall -q app tests main.py
 python -m ruff check app tests main.py scripts
-python -m pytest -q                        # 235 tests
+python -m pytest -q                        # 240 tests
 ```
 
 [CI](.github/workflows/tests.yml) runs them on Ubuntu and Windows with Python 3.10 to 3.12; a second workflow runs gitleaks. The Dockerfile repeats the compile and test steps only (`docker build -t photo-ai-sorter:test .`); it does not start the window. Folder map: [docs/PROJECT_LAYOUT.md](docs/PROJECT_LAYOUT.md). Changes: [CHANGELOG.md](CHANGELOG.md). State of the project: [docs/STATUS.md](docs/STATUS.md).

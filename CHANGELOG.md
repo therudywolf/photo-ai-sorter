@@ -26,7 +26,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 - One built-in category list (`DEFAULT_CATEGORIES`, 25 categories) and one tag mode, `preset` ("Стандартный"); tag modes saved by older versions are migrated to it.
 - `pick_tag` ranks the scores only (highest first, `uncategorized` loses ties, then alphabetical order); the `apply_preset_rules` argument is gone.
 - The default reference folders are `my_dog`, `my_cat` and their `_closeup` variants.
-- README in English and Russian, `docs/STATUS.md` with the publication checklist, `THIRD_PARTY_NOTICES.md` with the dependency licences, English and Russian `SECURITY.md`.
+- README in English and Russian, `docs/STATUS.md` with the project status, `THIRD_PARTY_NOTICES.md` with the dependency licences, English and Russian `SECURITY.md`.
 - Config files cleaned (`.gitignore`, `.gitleaks.toml`); pre-commit hooks updated.
 - The Docker test image installs CPU-only PyTorch: the `docker` job of the workflow had stopped finishing, most likely because the default Linux wheel pulls gigabytes of CUDA libraries. The secret-scan workflow gets `pull-requests: read`, without which its action failed with a 403.
 
