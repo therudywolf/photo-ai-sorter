@@ -4,14 +4,11 @@ title = "therudywolf gitleaks"
 useDefault = true
 
 [allowlist]
-description = "Examples and known-safe patterns"
+description = "Concrete placeholders from .env.example and the docs"
 paths = [
   '''\.env\.example$''',
-  '''\.env\..*\.example$''',
-  '''\.env\.sample$''',
-  '''secrets\.h\.example$''',
-  '''\.gitleaks\.toml$''',
 ]
 regexes = [
-  '''(?i)(example|changeme|placeholder|your_|redacted|dummy|sample|xxxxxxxx)''',
+  '''replace-with-your-lm-studio-token''',
+  '''local-model''',
 ]

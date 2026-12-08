@@ -102,3 +102,10 @@ _ffmpeg_sdk_headers_only_backup/
 id_rsa*
 id_ed25519*
 *.kdbx
+*.session
+*.session-journal
+*.jks
+*.keystore
+*.ovpn
+wg*.conf
+google-services.json

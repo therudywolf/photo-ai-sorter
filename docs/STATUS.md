@@ -1,50 +1,45 @@
-# STATUS
+# Status
 
-Обновлено 05.12.2026.
+Stage: **alpha**, version `0.4.0-alpha.1`. There is no release build; the app runs from source on Windows (main platform) and Linux (`run.sh`). macOS has not been tried. There is no server part: everything runs locally, and the only network traffic goes to the vision-model API you configure.
 
-## Что это
+Licence: PolyForm Noncommercial 1.0.0 (source-available, not open source). Russian version: [STATUS_RU.md](STATUS_RU.md).
 
-photo-ai-sorter (ранее PhotoAISorter): десктоп-приложение (Python, CustomTkinter, OpenCLIP, любая OpenAI-совместимая vision-модель, например LM Studio) для сортировки фото, видео и GIF, поиска дубликатов и ревью перед удалением. Версия `0.4.0-alpha.1`. Ветка `main`. Лицензия PolyForm Noncommercial 1.0.0: source-available, не open source. README на английском и русском, интерфейс на русском.
+## What works
 
-История репозитория собрана заново перед открытием: один коммит, прежняя история хранится только в приватном бандле.
+- Sorting photos, videos and GIFs into folders in five tag modes (Standard with 25 built-in categories, Auto, Free, Custom list, Fast CLIP).
+- Fast CLIP scoring with OpenCLIP on your machine, with optional reference photos per tag.
+- Classification through any OpenAI-compatible vision API (developed against LM Studio).
+- Report-only runs, resuming a stopped sort, a hash cache for already sorted files.
+- Duplicate search (exact, perceptual, optional model check) with a review window; deleting goes to the recycle bin, permanent deletion is a separate button.
 
-Работает локально: Windows основной, Linux через `run.sh`. Серверного стека нет.
+The README describes each of these in detail.
 
-## Что проверено (03.12.2026)
+## What is verified, and how
 
-| Проверка | Результат |
+| Check | Result |
 |---|---|
-| `pytest`, Windows 11, Python 3.12, torch и open-clip из `requirements-dev.txt` | до правок 214 passed (13 с), после 212 passed (15 с): убраны тесты правил, которых больше нет, добавлены тесты списка категорий, миграции режима и `pick_tag` |
-| `ruff check app tests main.py scripts`, `compileall` | чисто |
-| `scripts/verify_accuracy.py` (самопроверка механики эталонов, порогов, слияния VLM и алиасов) | проходит |
-| окно (`app.gui.App`) с изолированными `APPDATA` и `tmp/` | создаётся, пять режимов тегов переключаются, окно «About» открывается |
-| `pick_tag` до и после правок на встроенном списке категорий | 20 000 случайных наборов оценок: результаты совпадают (правила пересчёта на стандартных категориях не срабатывали) |
-| образ Docker (`docker build`, затем `docker run` с тестами), Docker Desktop, Python 3.11 | собирается, в контейнере 212 passed. Job `docker` в Actions падал на `main` ещё до правок (логи недоступны, прогон обрывался на сборке образа, вероятно из-за PyTorch с CUDA на несколько гигабайт); в `Dockerfile` теперь PyTorch только для CPU |
-| gitleaks 8.30.1 | дерево и вся история: 0 находок |
-| ручной проход по дереву | имена и контакты людей, адреса, домены, пути `C:\Users`, `/home`, токены, телефоны, серийники, личные теги и описания: ничего. В `examples/`, `data/refs/README.txt`, документации и тестах только нейтральные теги (`my_dog`, `my_cat`) без людей; фото и EXIF в репо нет и не было ни в одном коммите |
-| лицензия | `LICENSE` побайтово совпадает с текстом PolyForm Noncommercial 1.0.0 из репо polyform-licenses (тег 1.0.0), `NOTICE` с Required Notice, заголовки в 105 файлах исходников заменены. Код авторский (все коммиты владельца). Зависимости ставит pip, в репо их нет; все под MIT, BSD, Apache-2.0, MIT-CMU или MPL-2.0 (`THIRD_PARTY_NOTICES.md`), копилефтных (GPL, AGPL) нет |
-| Поиск дубликатов, 05.12.2026 | поиск больше не делит файлы на корзины по размеру при выключенной «одинаковой размерности»: уменьшенная копия и пары через границу корзины сравниваются; тесты на оба случая и на неизменность режима одинаковых размеров в `tests/test_duplicate_finder.py`. Скорость: на 20 000 синтетических файлов со случайными pHash (худший случай для BK-дерева, у реальных фото хэши сгруппированы плотнее) поиск занял 141 с против 14 с при корзинах по точному размеру; на реальной медиатеке не измерено |
-| README против кода | сверено с кодом (и повторно независимым просмотром): режимы тегов и их метки, уровни точности и модели CLIP, форматы файлов, уровни поиска дубликатов, удаление в корзину и отдельная кнопка безвозвратного удаления, переменные окружения, аргументы `run.bat` и `run.sh` |
+| `python -m pytest -q`, Windows 11, Python 3.12, CPU-only PyTorch and the packages from `requirements-dev.txt` | 240 passed, 34 s |
+| `python -m ruff check app tests main.py scripts` and `python -m compileall -q app tests main.py` | clean |
+| CI (`tests.yml`) | pytest on Ubuntu and Windows with Python 3.10, 3.11 and 3.12; Docker image build plus the tests inside it; gitleaks in a separate workflow |
+| `scripts/verify_accuracy.py` | self-check of the reference, threshold, merge and alias logic passes (it does not measure model accuracy) |
+| Duplicate search on 20,000 synthetic files with random perceptual hashes (worst case for the search tree) | 141 s; real photos hash into denser groups and are expected to be faster, which is not measured |
+| gitleaks 8.30.1 on the tree and the full history | no findings |
 
-Не проверено: запуск быстрой CLIP на реальных файлах (веса не скачивались, пайплайн проверен тестами с заглушкой), сессия с настоящим LM Studio, Linux и macOS руками (CI на Ubuntu с Python 3.10, 3.11 и 3.12 зелёный), окно на большой медиатеке.
+## Known limits
 
-## Данные и секреты вне git
+- Fast CLIP has been tested with a stub in the unit tests, not with real downloaded weights on a real library.
+- A session against a live LM Studio server has not been run for this release.
+- Linux is covered by CI only (Ubuntu), not by manual use; macOS is untried.
+- Duplicate search without the "same dimensions" option compares across size buckets and is slower on very large libraries (see [DUPLICATE_SPEED.md](DUPLICATE_SPEED.md)).
+- The interface is in Russian only.
+- Installing pulls PyTorch, so the first start can take several minutes.
 
-`.env.local` (`PHOTO_AI_SORTER_API_BASE`, `PHOTO_AI_SORTER_API_KEY`, `PHOTO_AI_SORTER_MODEL`), `data/` (в том числе `data/refs/<tag>/` с эталонными фото и `data/clip_weights/`), `tmp/app_state/context_tags.json`, `category_aliases.json`, `gui_settings.json`, SQLite-база приложения (сессии сортировки, хэш-кэш), `_review_runs/`, журналы дубликатов, `ffmpeg-runtime`, `.venv`. Ключ API из поля окна хранится в каталоге данных приложения. Всё в `.gitignore`.
+## Not done
 
-## Чек-лист публикации
+- No packaged release or installer.
+- No telemetry (by design).
+- No translation of the interface.
 
-- [x] gitleaks по дереву и всей истории: 0 находок
-- [x] ручной проход по дереву: личного нет; примеры, документация и тесты нейтральные, без людей
-- [x] `.gitignore`, `.gitleaks.toml`, `.pre-commit-config.yaml`, `SECURITY.md`, `.dockerignore`; из конфигов убраны хвосты чужих проектов
-- [x] `pytest` (212), `ruff`, `compileall`, самопроверка точности, запуск окна
-- [x] README на английском и русском: каждое утверждение сверено с кодом
-- [x] лицензия: `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, заголовки в исходниках, `pyproject.toml`, окно «About», `CONTRIBUTING.md`
-- [x] `CHANGELOG.md`, ссылки на репо исправлены на `photo-ai-sorter`
-- [x] описание и topics на GitHub на английском
-- [x] история репо собрана заново: один коммит без прежних, прежняя история только в приватном бандле
-- [ ] при открытии: secret scanning, push protection и private vulnerability reporting (включаются на публичном репо), зелёный `tests` на `main`
+## Data kept outside git
 
-## Прежние имена
-
-Репо переименовано 03.12.2026: `PhotoAISorter` -> `photo-ai-sorter`. Заголовки и тексты приложения называются «Photo AI Sorter»; папка данных прежних версий в профиле пользователя называется `PhotoAISorter` (из неё копируются старые данные при первом запуске).
+Local settings, the SQLite database, reference photos, CLIP weights, review runs and duplicate journals are listed in `.gitignore`; see the README section "What is not here".
